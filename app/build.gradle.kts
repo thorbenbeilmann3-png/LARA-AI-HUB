@@ -20,6 +20,19 @@ android {
         compose = true
     }
 
+    signingConfigs {
+        debug {
+            val keystoreFile = System.getenv("LARA_KEYSTORE_FILE")
+            if (!keystoreFile.isNullOrBlank() && file(keystoreFile).exists()) {
+                storeType = "PKCS12"
+                storeFile = file(keystoreFile)
+                storePassword = System.getenv("LARA_STORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("LARA_KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("LARA_KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -16,3 +16,8 @@ __pycache__/
 
 # LARA job database (local state, never commit)
 python-worker/lara.db*
+
+# Signing keystores never commit
+*.p12
+*.keystore
+lara-debug.p12
