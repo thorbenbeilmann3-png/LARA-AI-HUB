@@ -5,8 +5,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import java.io.IOException
 import java.net.Proxy
 import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -73,12 +76,19 @@ internal object ApiConnection {
     /** Loopback traffic must never go through a system proxy (matches the connection test). */
     private fun loopbackProxySelector(): ProxySelector {
         val system = ProxySelector.getDefault()
-        return ProxySelector { uri ->
-            val host = uri.host?.lowercase()?.removeSurrounding("[", "]")
-            if (host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "0:0:0:0:0:0:0:1") {
-                listOf(Proxy.NO_PROXY)
-            } else {
-                system?.select(uri) ?: listOf(Proxy.NO_PROXY)
+        // ProxySelector is an abstract class (not a SAM interface), so it needs an object expression.
+        return object : ProxySelector() {
+            override fun select(uri: URI?): List<Proxy> {
+                val host = uri?.host?.lowercase()?.removeSurrounding("[", "]")
+                return if (host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "0:0:0:0:0:0:0:1") {
+                    listOf(Proxy.NO_PROXY)
+                } else {
+                    system?.select(uri) ?: listOf(Proxy.NO_PROXY)
+                }
+            }
+
+            override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {
+                system?.connectFailed(uri, sa, ioe)
             }
         }
     }
