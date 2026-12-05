@@ -21,7 +21,7 @@ android {
     }
 
     signingConfigs {
-        debug {
+        named("debug") {
             val keystoreFile = System.getenv("LARA_KEYSTORE_FILE")
             if (!keystoreFile.isNullOrBlank() && file(keystoreFile).exists()) {
                 storeType = "PKCS12"
