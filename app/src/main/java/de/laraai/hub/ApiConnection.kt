@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import java.net.Proxy
+import java.net.ProxySelector
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -57,7 +59,29 @@ internal object ApiConnection {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .callTimeout(130, TimeUnit.SECONDS)
+        .proxySelector(loopbackProxySelector())
         .build()
+
+    /** Short timeouts for discovery/probing so a frozen server fails fast instead of ~4 minutes. */
+    private val probeClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(10, TimeUnit.SECONDS)
+        .proxySelector(loopbackProxySelector())
+        .build()
+
+    /** Loopback traffic must never go through a system proxy (matches the connection test). */
+    private fun loopbackProxySelector(): ProxySelector {
+        val system = ProxySelector.getDefault()
+        return ProxySelector { uri ->
+            val host = uri.host?.lowercase()?.removeSurrounding("[", "]")
+            if (host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "0:0:0:0:0:0:0:1") {
+                listOf(Proxy.NO_PROXY)
+            } else {
+                system?.select(uri) ?: listOf(Proxy.NO_PROXY)
+            }
+        }
+    }
 
     // Preserve the original generic endpoint behavior for older app versions.
     suspend fun discover(context: Context, endpoint: String): ApiDiscovery =
@@ -85,7 +109,7 @@ internal object ApiConnection {
             .apply { applyProviderHeaders(this, provider, apiKey) }
             .build()
         val responseText = try {
-            execute(request)
+            execute(request, probeClient)
         } catch (e: Exception) {
             if (provider == AiProvider.OPENCLAW && e.message.orEmpty().contains("HTTP 404")) {
                 error(
@@ -181,7 +205,8 @@ internal object ApiConnection {
                     .url("$root/v1/models")
                     .get()
                     .apply { if (!apiKey.isNullOrBlank()) header("Authorization", "Bearer $apiKey") }
-                    .build()
+                    .build(),
+                probeClient
             )
             ApiDiscovery(ApiMode.OPENAI_COMPATIBLE, parseIdModels(JSONObject(response)))
         }
@@ -193,7 +218,8 @@ internal object ApiConnection {
                     .url("$root/api/tags")
                     .get()
                     .apply { if (!apiKey.isNullOrBlank()) header("Authorization", "Bearer $apiKey") }
-                    .build()
+                    .build(),
+                probeClient
             )
             val data = JSONObject(response).optJSONArray("models") ?: JSONArray()
             val models = (0 until data.length()).mapNotNull { index ->
@@ -430,8 +456,8 @@ internal object ApiConnection {
             ?: value
     }
 
-    private fun execute(request: Request): String {
-        client.newCall(request).execute().use { response ->
+    private fun execute(request: Request, httpClient: OkHttpClient = client): String {
+        httpClient.newCall(request).execute().use { response ->
             val responseText = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 error("HTTP ${response.code}: ${responseText.take(240)}")
