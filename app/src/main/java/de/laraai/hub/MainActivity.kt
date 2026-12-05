@@ -403,6 +403,7 @@ private fun LaraHubApp(auth: AuthRequester, startupNotice: String?) {
     run {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = LaraColors.Text,
             topBar = {
                 if (selectedTab != 9) {
                     TopAppBar(
