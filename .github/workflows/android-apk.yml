@@ -10,11 +10,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      LARA_KEYSTORE_FILE: ${{ github.workspace }}/lara-debug.p12
-      LARA_STORE_PASSWORD: ${{ secrets.LARA_STORE_PASSWORD }}
-      LARA_KEY_ALIAS: ${{ secrets.LARA_KEY_ALIAS }}
-      LARA_KEY_PASSWORD: ${{ secrets.LARA_KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,6 +36,11 @@ jobs:
           fi
 
       - name: Build debug APK
+        env:
+          LARA_KEYSTORE_FILE: ${{ github.workspace }}/lara-debug.p12
+          LARA_STORE_PASSWORD: ${{ secrets.LARA_STORE_PASSWORD }}
+          LARA_KEY_ALIAS: ${{ secrets.LARA_KEY_ALIAS }}
+          LARA_KEY_PASSWORD: ${{ secrets.LARA_KEY_PASSWORD }}
         run: gradle --no-daemon assembleDebug
 
       - name: Upload APK
