@@ -282,6 +282,12 @@ private fun openAutomate(context: Context, flowUri: String): String {
                 setPackage("com.llamalab.automate")
                 data = Uri.parse(flowUri)
             }
+            if (intent.resolveActivity(context.packageManager) == null) {
+                val launchIntent = context.packageManager.getLaunchIntentForPackage("com.llamalab.automate")
+                    ?: throw IllegalStateException("Automate ist installiert, aber nicht startbar.")
+                context.startActivity(launchIntent)
+                return "Automate geöffnet. Diese Automate-Version kennt den direkten Flow-Aufruf nicht; bitte den Flow dort manuell starten."
+            }
             try {
                 context.startActivity(intent)
                 "Automate-Flow wurde an Android übergeben. Der Startstatus muss in Automate geprüft werden."
