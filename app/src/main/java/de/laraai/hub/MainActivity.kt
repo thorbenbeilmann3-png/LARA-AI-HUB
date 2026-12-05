@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -394,8 +395,10 @@ private fun LaraHubApp(auth: AuthRequester, startupNotice: String?) {
         }
     }
 
+    val automateStarted = rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (autoStartAutomate && automateFlowUri.isNotBlank()) {
+        if (!automateStarted.value && autoStartAutomate && automateFlowUri.isNotBlank()) {
+            automateStarted.value = true
             status = openAutomate(context, automateFlowUri)
         }
     }
