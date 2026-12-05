@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  # write is needed only to publish the APK as a pre-release download
+  contents: write
 
 jobs:
   build:
@@ -30,7 +31,30 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
+      - name: Decode signing keystore (optional)
+        env:
+          LARA_KEYSTORE_BASE64: ${{ secrets.LARA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "${LARA_KEYSTORE_BASE64:-}" ]; then
+            echo "$LARA_KEYSTORE_BASE64" | base64 -d > "$GITHUB_WORKSPACE/lara-debug.p12"
+          else
+            echo "LARA_KEYSTORE_BASE64 nicht gesetzt - ephemeraler Debug-Schluessel wird verwendet."
+          fi
+
+      - name: Run unit tests
+        env:
+          LARA_KEYSTORE_FILE: ${{ github.workspace }}/lara-debug.p12
+          LARA_STORE_PASSWORD: ${{ secrets.LARA_STORE_PASSWORD }}
+          LARA_KEY_ALIAS: ${{ secrets.LARA_KEY_ALIAS }}
+          LARA_KEY_PASSWORD: ${{ secrets.LARA_KEY_PASSWORD }}
+        run: gradle --no-daemon :app:testDebugUnitTest
+
       - name: Build debug APK
+        env:
+          LARA_KEYSTORE_FILE: ${{ github.workspace }}/lara-debug.p12
+          LARA_STORE_PASSWORD: ${{ secrets.LARA_STORE_PASSWORD }}
+          LARA_KEY_ALIAS: ${{ secrets.LARA_KEY_ALIAS }}
+          LARA_KEY_PASSWORD: ${{ secrets.LARA_KEY_PASSWORD }}
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Upload debug APK
@@ -40,3 +64,18 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish as "neueste Version" download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG=lara-debug-latest
+          cp app/build/outputs/apk/debug/app-debug.apk LARA-debug.apk
+          SUM=$(sha256sum LARA-debug.apk | cut -d' ' -f1)
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" LARA-debug.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "LARA Debug – neueste Version" \
+            --notes "Automatisch gebaut aus ${GITHUB_REF_NAME} @ ${GITHUB_SHA}. Debug-Version, nur fuer Tests. SHA-256: ${SUM}"
